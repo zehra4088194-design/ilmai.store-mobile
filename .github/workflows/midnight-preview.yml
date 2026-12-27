@@ -1,0 +1,172 @@
+name: Verify Midnight on Android
+on:
+  push:
+    branches: [verify/midnight]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run typecheck && npm test
+      - name: Generate a separate internal preview application
+        run: |
+          node -e 'const a=require("./app.json");a.expo.android.package+=".midnight";a.expo.name+=" Midnight";require("fs").writeFileSync("app.json",JSON.stringify(a))'
+          npx expo prebuild --platform android --no-install
+          cd android
+          rm app/debug.keystore
+          keytool -genkeypair -noprompt -keystore app/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=IlmAI Store Internal Test" -keyalg RSA -keysize 2048 -validity 180
+      - name: Assemble and check Android package
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --max-workers 2 -PreactNativeArchitectures=arm64-v8a,x86_64 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          cp app/build/outputs/apk/release/app-release.apk IlmAI-Store-Midnight.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose IlmAI-Store-Midnight.apk
+          for abi in arm64-v8a x86_64; do
+            unzip -t IlmAI-Store-Midnight.apk "lib/$abi/libreactnative.so"
+          done
+          sha256sum IlmAI-Store-Midnight.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IlmAI-Store-Midnight
+          path: android/IlmAI-Store-Midnight.apk
+          if-no-files-found: error
+          retention-days: 3
+  device:
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: IlmAI-Store-Midnight
+      - name: Install and open verified preview in a clean Android emulator
+        timeout-minutes: 12
+        run: |
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          [ -c /dev/kvm ]
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          image="system-images;android-34;google_apis;x86_64"
+          sdkmanager --install "emulator" "$image" >/tmp/sdk.log
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n store -k "$image" -d pixel_5 --force --path "$ANDROID_AVD_HOME/store.avd"
+          test -s "$ANDROID_AVD_HOME/store.avd/config.ini"
+          printf "avd.ini.encoding=UTF-8\npath=%s/store.avd\ntarget=android-34\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/store.ini"
+          emulator -list-avds
+          adb start-server
+          emulator -avd store -no-snapshot -no-audio -no-window -accel on -gpu swiftshader -no-boot-anim -cores 2 -memory 3072 >/tmp/avd.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          sleep 4
+          kill -0 $! || { tail -40 /tmp/avd.log; exit 1; }
+          timeout 140 adb wait-for-device || { tail -40 /tmp/avd.log; exit 1; }
+          for i in {1..60}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm dismiss-keyguard
+          adb shell input keyevent KEYCODE_HOME
+          sleep 8
+          adb shell getprop ro.product.cpu.abilist
+          adb install IlmAI-Store-Midnight.apk
+          adb logcat -c
+          adb shell am start -W -n store.ilmai.mobile.midnight/.MainActivity
+          sleep 11
+          adb shell dumpsys activity activities | grep 'mResumedActivity' | head -3
+          if ! adb shell dumpsys activity top | grep "ACTIVITY store.ilmai.mobile.midnight" > /dev/null; then
+            adb shell am start -W -n store.ilmai.mobile.midnight/.MainActivity
+          fi
+          function startup_checks() {
+            adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumed|mCurrentFocus' | head -3
+            adb logcat -d -b crash | tail -60
+            adb logcat -d ReactNativeJS:E AndroidRuntime:E '*:S' | tail -30
+            adb shell dumpsys activity exit-info store.ilmai.mobile.midnight | head -20
+          }
+          mkdir -p preview
+          for pass in {1..5}; do
+            sleep 5
+            adb exec-out screencap -p >preview/Home.png
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null || continue
+            adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+            grep -iq 'Shop now' /tmp/ui.xml && break
+          done
+          startup_checks
+          adb shell pidof store.ilmai.mobile.midnight
+          grep -iq 'Shop now' /tmp/ui.xml
+          sleep 6
+          adb exec-out screencap -p >preview/Home.png
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as et
+          nodes=list(et.parse('/tmp/ui.xml').iter('node'))
+          buttons=[n for n in nodes if 'Shop now' in str(n.attrib)]
+          assert buttons, 'Missing native shop button'
+          x,y,w,h=map(int,re.findall(r'\d+',buttons[0].get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str((x+w)//2),str((y+h)//2)],check=True)
+          PY
+          sleep 12
+          adb exec-out screencap -p >preview/Shop.png
+          adb shell pidof store.ilmai.mobile.midnight
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+          if grep -iq 'Shop now' /tmp/ui.xml; then exit 1; fi
+          grep -qi 'Save item' /tmp/ui.xml
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as et
+          nodes=list(et.parse('/tmp/ui.xml').iter('node'))
+          heart=next(n for n in nodes if n.get("content-desc")=="Save item")
+          x,y,w,h=map(int,re.findall(r'\d+',heart.get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str(x-120),str(h+90)],check=True)
+          PY
+          sleep 5
+          adb exec-out screencap -p >preview/Product.png
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+          grep -iq 'Product details' /tmp/ui.xml
+          grep -iq 'PKR' /tmp/ui.xml
+          echo 'Store opened, catalog loaded, and product price displayed'
+          adb shell input keyevent KEYCODE_BACK
+          sleep 3
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as et
+          nodes=list(et.parse('/tmp/ui.xml').iter('node'))
+          sort=next(n for n in nodes if n.get("content-desc")=="Sort products")
+          x,y,w,h=map(int,re.findall(r'\d+',sort.get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str((x+w)//2),str((y+h)//2)],check=True)
+          PY
+          sleep 2
+          adb exec-out screencap -p >preview/Sort.png
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+          grep -iq 'Price low to high' /tmp/ui.xml
+          echo 'Hardware back restored Shop and sorting options opened'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Preview-UI
+          path: preview/*.png
+          retention-days: 2
