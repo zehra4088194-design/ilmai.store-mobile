@@ -1,0 +1,25 @@
+name: Windows launcher verification
+on:
+  push:
+    branches: [verify/windows-launcher]
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the Windows launcher through EAS login detection, without signing in or submitting
+        shell: powershell
+        run: |
+          $file = (Resolve-Path .\Build-Store.cmd).Path
+          $batch = [IO.File]::ReadAllText($file)
+          $stop = "'scripts/build-android.cjs' '--check'"
+          $check = $batch.Replace("'scripts/build-android.cjs'", $stop).Replace('timeout /t 12 >nul','echo Test done').Replace('pause','echo Test stopped').Replace('echo Success. Your IlmAI Store APK is in Downloads.', 'echo Windows launcher passed.')
+          if (!$check.Contains($stop)) { throw "Missing test stop" }
+          [IO.File]::WriteAllText($file,$check,[Text.Encoding]::ASCII)
+          & $file
+          if ($LASTEXITCODE -ne 0) {throw "Windows setup failed"}
