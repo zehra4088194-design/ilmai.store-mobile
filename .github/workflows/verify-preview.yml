@@ -24,10 +24,19 @@ jobs:
           sudo setfacl -m u:"$(id -un)":rw /dev/kvm
           image="system-images;android-34;google_apis;x86_64"
           sdkmanager --install "emulator" "$image" >/tmp/sdk.log
-          echo no | avdmanager create avd -n store -k "$image" -d pixel_5 --force
-          emulator -avd store -no-snapshot -no-audio -no-window -accel on -gpu swiftshader_indirect -no-boot-anim -cores 2 -memory 3072 >/tmp/avd.log 2>&1 &
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n store -k "$image" -d pixel_5 --force --path "$ANDROID_AVD_HOME/store.avd"
+          test -s "$ANDROID_AVD_HOME/store.avd/config.ini"
+          printf "avd.ini.encoding=UTF-8\npath=%s/store.avd\ntarget=android-34\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/store.ini"
+          emulator -list-avds
+          adb start-server
+          emulator -avd store -no-snapshot -no-audio -no-window -accel on -gpu swiftshader -no-boot-anim -cores 2 -memory 3072 >/tmp/avd.log 2>&1 &
           trap 'adb emu kill || true' EXIT
-          timeout 150 adb wait-for-device || { tail -40 /tmp/avd.log; exit 1; }
+          sleep 4
+          kill -0 $! || { tail -40 /tmp/avd.log; exit 1; }
+          timeout 140 adb wait-for-device || { tail -40 /tmp/avd.log; exit 1; }
           for i in {1..60}; do
             if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 3
@@ -58,12 +67,12 @@ jobs:
           x,y,w,h=map(int,re.findall(r'\d+',buttons[0].get('bounds')))
           subprocess.run(['adb','shell','input','tap',str((x+w)//2),str((y+h)//2)],check=True)
           PY
-          sleep 6
+          sleep 12
           adb exec-out screencap -p >preview/Shop.png
           adb shell pidof store.ilmai.mobile.preview
           adb shell uiautomator dump /sdcard/ui.xml
           adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
-          ! grep -iq 'Study in style' /tmp/ui.xml
+          if grep -iq 'Study in style' /tmp/ui.xml; then exit 1; fi
           grep -qi 'PKR' /tmp/ui.xml
       - uses: actions/upload-artifact@v4
         if: always()
