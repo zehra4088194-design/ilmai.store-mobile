@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import WebView, { type WebViewMessageEvent } from "react-native-webview";
-import { RELAY, bridgeRequest } from "./store";
+import { RELAY, bridgeRequest, relaySource } from "./store";
 type Job = {
   resolve: (data: unknown) => void;
   reject: (error: Error) => void;
@@ -20,6 +20,7 @@ export function useSession() {
   const serial = useRef(0);
   const pending = useRef(new Map<number, Job>()).current;
   const ready = useRef(false);
+  const failed = useRef(false);
   const [generation, restart] = useState(0);
   const send = useCallback((job: Job) => {
     if (!job.sent && ready.current && web.current) {
@@ -29,6 +30,7 @@ export function useSession() {
   }, []);
   const reset = useCallback(() => {
     ready.current = false;
+    failed.current = true;
     for (const job of pending.values()) {
       clearTimeout(job.timer);
       job.reject(
@@ -40,11 +42,18 @@ export function useSession() {
   useEffect(() => reset, [reset]);
   const reconnect = useCallback(() => {
     reset();
+    failed.current = false;
     restart((n) => n + 1);
   }, [reset]);
   const call: Call = useCallback(
     <T,>(path: string, method = "GET", body?: object) =>
       new Promise<T>((resolve, reject) => {
+        if (failed.current) {
+          reject(
+            Error("Store connection unavailable. Tap Reconnect to try again."),
+          );
+          return;
+        }
         if (!bridgeRequest(path, method)) {
           reject(Error("Unexpected Store request."));
           return;
@@ -63,8 +72,9 @@ export function useSession() {
         });
         // Only the fixed Store document may use its own session. No cookies or
         // session tokens are copied to native storage or third-party pages.
-        const script = `(function(){if(location.href!==${JSON.stringify(RELAY)}||!document.querySelector('meta[name=ilmai-mobile]'))return;
+        const script = `(function(){if(location.href!==${JSON.stringify(RELAY)})return;
    const emit=(ok,data)=>window.ReactNativeWebView.postMessage(JSON.stringify({id:${id},ok,data}));
+   if(!document.querySelector('meta[name=ilmai-mobile][content="1"]')){emit(false,{error:"This version of the app needs the latest Store update."});return;}
    fetch(${JSON.stringify(path)},${options}).then(async r=>{const data=await r.json();emit(r.ok,r.ok?data:{error:data.error,status:r.status})}).catch(()=>emit(false,{}));
   })();true;`;
         const timer = setTimeout(() => {
@@ -88,11 +98,11 @@ export function useSession() {
     [pending, send],
   );
   function receive({ nativeEvent: e }: WebViewMessageEvent) {
-    if (e.url !== RELAY) return;
+    if (!ready.current || !relaySource(e.url)) return;
     try {
       const { id, ok, data } = JSON.parse(e.data);
       const job = pending.get(id);
-      if (!job) return;
+      if (!job?.sent) return;
       clearTimeout(job.timer);
       pending.delete(id);
       if (ok) job.resolve(data);
@@ -120,9 +130,10 @@ export function useSession() {
         onMessage={receive}
         onLoadStart={() => {
           ready.current = false;
+          failed.current = false;
         }}
         onLoad={({ nativeEvent: e }) => {
-          if (e.url !== RELAY) {
+          if (e.url !== RELAY || failed.current) {
             reset();
             return;
           }

@@ -7,6 +7,7 @@ import {
   readCallback,
   googleURL,
   bridgeRequest,
+  relaySource,
   cashEligible,
   photo,
   chosen,
@@ -123,4 +124,26 @@ test("Build chooses the personal Expo account and completed HTTPS artifact", () 
     "https://expo.dev/a.apk",
   );
   assert.throws(() => build.artifact([{ status: "ERRORED" }]));
+});
+
+test("WebView messages accept Android origin and iOS document URL only", () => {
+  for (const source of [
+    "https://ilmai.store",
+    "https://ilmai.store/",
+    "https://ilmai.store/api/mobile",
+  ]) {
+    assert.equal(relaySource(source), true);
+    assert.equal(storeURL(source), true);
+  }
+  for (const source of [
+    "https://ilmai.store/login",
+    "https://ilmai.store/api/mobile?ref=2",
+    "https://ilmai.store.evil.example",
+    "http://ilmai.store",
+    "https://ilmai.store@evil.example",
+    "about:blank",
+    "",
+  ]) {
+    assert.equal(relaySource(source), false);
+  }
 });

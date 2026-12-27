@@ -59,6 +59,7 @@ function Store() {
   const [saved, liked] = useState<string[]>([]);
   const [orders, history] = useState<Order[]>([]);
   const [busy, setBusy] = useState(false);
+  const [accountWarning, warnAccount] = useState(false);
   const [failure, fail] = useState("");
   const [refreshing, pending] = useState(false);
   const [loginBusy, authenticating] = useState(false);
@@ -71,11 +72,15 @@ function Store() {
     }
     view(null);
     choose(t);
-    if (t === "Account" || t === "Basket") void sync();
+    if (t === "Account" || t === "Basket") {
+      if (failure) retry();
+      else void sync();
+    }
   }
   async function sync() {
     const id = ++generation.current;
     pending(true);
+    warnAccount(false);
     fail("");
     try {
       const profile = await call<{ email: string | null }>(
@@ -85,20 +90,23 @@ function Store() {
       );
       if (id !== generation.current) return;
       user(profile.email);
-      if (!profile.email) {
+      if (!profile.email || profile.email !== email) {
         liked([]);
         history([]);
       }
       const fresh = await call<Cart>("/api/cart");
       if (id === generation.current) cartSet(fresh);
       if (profile.email) {
-        const [list, orders] = await Promise.all([
+        const [list, orders] = await Promise.allSettled([
           call<{ productIds: string[] }>("/api/wishlist"),
           call<{ items: Order[] }>("/api/orders"),
         ]);
         if (id === generation.current) {
-          liked(list.productIds);
-          history(orders.items);
+          if (list.status === "fulfilled") liked(list.value.productIds);
+          if (orders.status === "fulfilled") history(orders.value.items);
+          warnAccount(
+            list.status === "rejected" || orders.status === "rejected",
+          );
         }
       }
     } catch (e) {
@@ -461,6 +469,13 @@ function Store() {
                   </Text>
                 </Pressable>
               </View>
+            )}
+            {email && accountWarning && (
+              <Pressable onPress={() => void sync()}>
+                <Text style={s.link}>
+                  Some account details did not load. Tap to refresh.
+                </Text>
+              </Pressable>
             )}
             {email && !!orders.length && (
               <>

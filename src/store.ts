@@ -77,7 +77,13 @@ export function amount(m: Money, qty = 1) {
 }
 export const chosen = (item: Product) =>
   item.variants.find((v) => v.isDefault) ?? item.variants[0];
+// WebMessageListener on recent Android versions reports only the origin.
+// WKWebView and the legacy Android bridge send the full document URL.
+export function relaySource(raw: string) {
+  return raw === SITE || raw === SITE + "/" || raw === RELAY;
+}
 export function storeURL(raw: string) {
+  if (raw === SITE) return true;
   try {
     return (
       !/[\\\u0000-\u001f]/.test(raw) &&
