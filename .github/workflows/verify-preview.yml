@@ -1,0 +1,73 @@
+name: Check Android Store preview
+on:
+  push:
+    branches: [verify/android-launch]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: IlmAI-Store-Preview
+          run-id: 52130648285
+          github-token: ${{ github.token }}
+      - name: Install and open verified preview in a clean Android emulator
+        timeout-minutes: 12
+        run: |
+          echo 'ae5da4f92109ac7a095f9b58ffd468c12a111ec280d0355211d5db5c06f3f416  IlmAI-Store-Preview.apk' | sha256sum -c -
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          [ -c /dev/kvm ]
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          image="system-images;android-34;google_apis;x86_64"
+          sdkmanager --install "emulator" "$image" >/tmp/sdk.log
+          echo no | avdmanager create avd -n store -k "$image" -d pixel_5 --force
+          emulator -avd store -no-snapshot -no-audio -no-window -accel on -gpu swiftshader_indirect -no-boot-anim -cores 2 -memory 3072 >/tmp/avd.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 150 adb wait-for-device || { tail -40 /tmp/avd.log; exit 1; }
+          for i in {1..60}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell input keyevent 82
+          adb shell getprop ro.product.cpu.abilist
+          adb install IlmAI-Store-Preview.apk
+          adb shell am start -W -n store.ilmai.mobile.preview/.MainActivity
+          mkdir -p preview
+          for pass in {1..8}; do
+            sleep 5
+            adb exec-out screencap -p >preview/Home.png
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null || continue
+            adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+            grep -iq 'Study in style' /tmp/ui.xml && break
+          done
+          adb shell pidof store.ilmai.mobile.preview || { adb logcat -d -t 1800 ReactNativeJS:E AndroidRuntime:E '*:S' | tail -60; exit 1; }
+          grep -iq 'Study in style' /tmp/ui.xml
+          sleep 6
+          adb exec-out screencap -p >preview/Home.png
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+          python3 - <<'PY'
+          import re,subprocess,xml.etree.ElementTree as et
+          nodes=list(et.parse('/tmp/ui.xml').iter('node'))
+          buttons=[n for n in nodes if 'Shop now' in str(n.attrib)]
+          assert buttons, 'Missing native shop button'
+          x,y,w,h=map(int,re.findall(r'\d+',buttons[0].get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str((x+w)//2),str((y+h)//2)],check=True)
+          PY
+          sleep 6
+          adb exec-out screencap -p >preview/Shop.png
+          adb shell pidof store.ilmai.mobile.preview
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
+          ! grep -iq 'Study in style' /tmp/ui.xml
+          grep -qi 'PKR' /tmp/ui.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Preview-UI
+          path: preview/*.png
+          retention-days: 2
