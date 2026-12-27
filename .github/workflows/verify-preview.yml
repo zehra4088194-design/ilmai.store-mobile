@@ -41,19 +41,37 @@ jobs:
             if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 3
           done
-          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm dismiss-keyguard
+          adb shell input keyevent KEYCODE_HOME
+          sleep 8
           adb shell getprop ro.product.cpu.abilist
           adb install IlmAI-Store-Preview.apk
+          adb logcat -c
           adb shell am start -W -n store.ilmai.mobile.preview/.MainActivity
+          sleep 11
+          adb shell dumpsys activity activities | grep 'mResumedActivity' | head -3
+          if ! adb shell dumpsys activity top | grep "ACTIVITY store.ilmai.mobile.preview" > /dev/null; then
+            adb shell am start -W -n store.ilmai.mobile.preview/.MainActivity
+          fi
+          function startup_checks() {
+            adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumed|mCurrentFocus' | head -3
+            adb logcat -d -b crash | tail -60
+            adb logcat -d ReactNativeJS:E AndroidRuntime:E '*:S' | tail -30
+            adb shell dumpsys activity exit-info store.ilmai.mobile.preview | head -20
+          }
           mkdir -p preview
-          for pass in {1..8}; do
+          for pass in {1..5}; do
             sleep 5
             adb exec-out screencap -p >preview/Home.png
             adb shell uiautomator dump /sdcard/ui.xml >/dev/null || continue
             adb exec-out cat /sdcard/ui.xml >/tmp/ui.xml
             grep -iq 'Study in style' /tmp/ui.xml && break
           done
-          adb shell pidof store.ilmai.mobile.preview || { adb logcat -d -t 1800 ReactNativeJS:E AndroidRuntime:E '*:S' | tail -60; exit 1; }
+          startup_checks
+          adb shell pidof store.ilmai.mobile.preview
           grep -iq 'Study in style' /tmp/ui.xml
           sleep 6
           adb exec-out screencap -p >preview/Home.png
