@@ -1,6 +1,11 @@
+import { previousPrice, categoryIcon } from "./display";
 import React, { useEffect, useRef, useState } from "react";
 import {
   FlatList,
+  Modal,
+  Share,
+  Alert,
+  StyleSheet,
   Pressable,
   ScrollView,
   Text,
@@ -13,6 +18,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Action,
+  type Icon,
   blue,
   Circle,
   ink,
@@ -24,6 +30,7 @@ import {
 } from "./ui";
 import {
   amount,
+  SITE,
   catalog,
   catalogPath,
   chosen,
@@ -116,22 +123,38 @@ export function Browse({
       clearTimeout(timer);
     };
   }, [query, page, revision]);
+  const [sheet, showSort] = useState(false);
+  const order = query.sort ?? "newest";
+  const orders = [
+    ["newest", "Newest first"],
+    ["price_asc", "Price low to high"],
+    ["price_desc", "Price high to low"],
+  ] as const;
   const hero =
     home && !query.search && !query.categorySlug && !query.productType;
+  const heroSize = Math.min(43, Math.max(29, (width - 36) * 0.111));
   function chip(
     title: string,
     active: boolean,
     press: () => void,
     key: string,
+    ico: Icon,
   ) {
     return (
       <Pressable
         key={key}
-        style={[s.chip, active && { backgroundColor: ink }]}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
         onPress={press}
+        style={({ pressed }) => [
+          s.chip,
+          active && { backgroundColor: ink, borderColor: ink },
+          pressed && { opacity: 0.72 },
+        ]}
       >
+        <Ionicons name={ico} size={16} color={active ? "white" : blue} />
         <Text
-          style={[s.strong, { fontSize: 14, color: active ? "white" : ink }]}
+          style={[s.strong, { fontSize: 13, color: active ? "white" : ink }]}
         >
           {title}
         </Text>
@@ -139,106 +162,139 @@ export function Browse({
     );
   }
   const top = (
-    <View style={{ gap: 16, marginBottom: 16 }}>
-      <View style={s.search}>
-        <Ionicons name="search" color={muted} size={20} />
-        <TextInput
-          style={{ flex: 1, fontSize: 16, color: ink, height: 48 }}
-          placeholder="Search products and notes"
-          placeholderTextColor={muted}
-          accessibilityLabel="Search the store"
-          maxLength={200}
-          value={search}
-          onChangeText={setSearch}
-          returnKeyType="search"
-          onSubmitEditing={() => update({ ...query, search: search.trim() })}
+    <View style={{ gap: 15, marginBottom: 14 }}>
+      <View style={s.row}>
+        <View style={s.search}>
+          <Ionicons name="search" size={19} color={muted} />
+          <TextInput
+            style={{
+              flex: 1,
+              fontSize: 15,
+              color: ink,
+              minHeight: 46,
+              paddingVertical: 8,
+            }}
+            placeholder="Search products and notes"
+            placeholderTextColor={muted}
+            accessibilityLabel="Search the store"
+            maxLength={200}
+            value={search}
+            onChangeText={setSearch}
+            returnKeyType="search"
+            onSubmitEditing={() => update({ ...query, search: search.trim() })}
+          />
+          {!!search && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={10}
+              onPress={() => setSearch("")}
+            >
+              <Ionicons name="close-circle" size={19} color={muted} />
+            </Pressable>
+          )}
+        </View>
+        <Circle
+          icon="options-outline"
+          onPress={() => showSort(true)}
+          label="Sort products"
         />
-        {!!search && (
-          <Pressable
-            hitSlop={10}
-            onPress={() => setSearch("")}
-            accessibilityLabel="Clear search"
-          >
-            <Ionicons name="close-circle" size={19} color={muted} />
-          </Pressable>
-        )}
       </View>
       {hero && (
-        <LinearGradient
-          colors={["#EBF6FF", "#C3DDFB"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={s.hero}
+        <View
+          style={[
+            s.hero,
+            { minHeight: Math.min(340, Math.max(209, (width - 36) * 0.648)) },
+          ]}
         >
           <Image
-            source={require("../assets/study-edit.webp")}
-            style={{
-              position: "absolute",
-              right: 0,
-              bottom: 0,
-              width: "85%",
-              height: 205,
-            }}
+            source={require("../assets/midnight.webp")}
+            style={StyleSheet.absoluteFill}
             contentFit="cover"
-            contentPosition="right bottom"
+            contentPosition="right top"
           />
           <LinearGradient
-            colors={["#E7F3FF", "#E7F3FF00"]}
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: 0,
-              height: 128,
-            }}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 0.66, y: 0.5 }}
+            colors={["#020824B8", "#02082400"]}
+            style={StyleSheet.absoluteFill}
           />
-          <LinearGradient
-            colors={["#E7F3FF", "#E7F3FF00"]}
-            start={{ x: 0.16, y: 0 }}
-            end={{ x: 0.69, y: 0 }}
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: 0,
-            }}
-          />
-          <Text style={s.tag}>The study edit</Text>
           <Text
+            maxFontSizeMultiplier={1.14}
             style={[
-              s.title,
-              { fontSize: width < 365 ? 29 : 35, letterSpacing: -1.5 },
+              s.tag,
+              { fontSize: 10, color: "#C2D5FF", letterSpacing: 1.6 },
             ]}
           >
-            Study in style.
+            The study edit
           </Text>
-          <Text
-            style={[
-              s.body,
-              { maxWidth: 155, marginBottom: 8, color: "#385171" },
+          <View
+            accessible
+            accessibilityLabel="Study in style."
+            accessibilityRole="header"
+          >
+            <Text
+              maxFontSizeMultiplier={1.13}
+              style={[
+                s.heroLine,
+                { fontSize: heroSize, lineHeight: heroSize * 1.07 },
+              ]}
+            >
+              Study
+            </Text>
+            <Text
+              maxFontSizeMultiplier={1.13}
+              style={[
+                s.heroAccent,
+                { fontSize: heroSize * 0.96, lineHeight: heroSize * 1.23 },
+              ]}
+            >
+              in style.
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={shop}
+            style={({ pressed }) => [
+              s.row,
+              {
+                backgroundColor: pressed ? "#D1E3FF" : "white",
+                minHeight: 42,
+                paddingHorizontal: 17,
+                borderRadius: 22,
+              },
             ]}
           >
-            Books, study notes and everyday tech.
-          </Text>
-          <Action title="Shop now" icon="arrow-forward" onPress={shop} />
-        </LinearGradient>
+            <Text style={[s.strong, { fontSize: 14 }]}>Shop now</Text>
+            <Ionicons name="arrow-forward" size={17} color={ink} />
+          </Pressable>
+        </View>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        style={{ marginHorizontal: -18 }}
+        contentContainerStyle={{ paddingHorizontal: 18 }}
+      >
         {chip(
           "All",
           !query.categorySlug && !query.productType,
-          () => update({ search: query.search }),
+          () => update({ search: query.search, sort: query.sort }),
           "all",
+          "grid-outline",
         )}
         {chip(
           "Study notes",
           false,
           () => showWeb("/store/ilm-ai-notes"),
           "notes",
+          "book-outline",
         )}
         {categories
-          .filter((c) => c.slug !== "notes")
+          .filter(
+            (c) => c.slug !== "notes" && c.name.toLowerCase() !== "study notes",
+          )
           .map((c) =>
             chip(
               c.name,
@@ -250,6 +306,7 @@ export function Browse({
                   productType: undefined,
                 }),
               c.id,
+              categoryIcon(c.name),
             ),
           )}
         {chip(
@@ -258,65 +315,133 @@ export function Browse({
           () =>
             update({ ...query, categorySlug: undefined, productType: "app" }),
           "apps",
+          "apps-outline",
         )}
         {chip(
           "International",
           false,
           () => showWeb("/international"),
           "international",
+          "globe-outline",
         )}
       </ScrollView>
-      <View style={[s.row, { justifyContent: "space-between" }]}>
+      <View style={[s.row, { justifyContent: "space-between", marginTop: 2 }]}>
         <Text style={[s.head, { flex: 1 }]} numberOfLines={1}>
           {query.search
             ? "Results"
-            : hero
+            : hero && order === "newest"
               ? "New arrivals"
               : (categories.find((c) => c.slug === query.categorySlug)?.name ??
                 (query.productType ? "Software" : "Shop all"))}
         </Text>
-        {hero ? (
-          <Pressable hitSlop={10} onPress={shop}>
-            <Text style={s.link}>View all ›</Text>
+        {hero && order === "newest" ? (
+          <Pressable
+            hitSlop={10}
+            onPress={shop}
+            accessibilityRole="button"
+            style={[s.row, { gap: 3 }]}
+          >
+            <Text style={s.link}>View all</Text>
+            <Ionicons name="chevron-forward" color={blue} size={14} />
           </Pressable>
         ) : (
           <Pressable
-            hitSlop={10}
-            onPress={() =>
-              update({
-                ...query,
-                sort:
-                  query.sort === "price_asc"
-                    ? "price_desc"
-                    : query.sort === "price_desc"
-                      ? "newest"
-                      : "price_asc",
-              })
-            }
+            hitSlop={9}
+            accessibilityRole="button"
+            style={[s.row, { gap: 4 }]}
+            onPress={() => showSort(true)}
           >
             <Text style={s.link}>
-              {query.sort === "price_asc"
+              {order === "price_asc"
                 ? "Price ↑"
-                : query.sort === "price_desc"
+                : order === "price_desc"
                   ? "Price ↓"
-                  : "Newest ⇅"}
+                  : "Newest"}
             </Text>
+            <Ionicons name="chevron-down" size={15} color={blue} />
           </Pressable>
         )}
       </View>
+      <Modal
+        statusBarTranslucent
+        animationType="slide"
+        transparent
+        visible={sheet}
+        onRequestClose={() => showSort(false)}
+      >
+        <View style={{ flex: 1, justifyContent: "flex-end" }}>
+          <Pressable
+            accessibilityLabel="Close sort options"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: "rgba(6,16,39,.36)" },
+            ]}
+            onPress={() => showSort(false)}
+          />
+          <View
+            accessibilityViewIsModal
+            style={{
+              backgroundColor: "white",
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
+              padding: 24,
+              paddingBottom: 46,
+            }}
+          >
+            <View
+              style={[
+                s.row,
+                { justifyContent: "space-between", marginBottom: 10 },
+              ]}
+            >
+              <Text style={s.head}>Sort by</Text>
+              <Circle
+                icon="close"
+                label="Close"
+                onPress={() => showSort(false)}
+              />
+            </View>
+            {orders.map(([id, title]) => (
+              <Pressable
+                key={id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: order === id }}
+                style={[
+                  s.row,
+                  s.divider,
+                  { justifyContent: "space-between", minHeight: 54 },
+                ]}
+                onPress={() => {
+                  showSort(false);
+                  if (order !== id) update({ ...query, sort: id });
+                }}
+              >
+                <Text style={[s.strong, order === id && { color: blue }]}>
+                  {title}
+                </Text>
+                <Ionicons
+                  name={order === id ? "checkmark-circle" : "ellipse-outline"}
+                  size={22}
+                  color={order === id ? blue : "#C0C7D7"}
+                />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
   return (
     <FlatList
       key={cols}
       ref={list}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 25 }}
+      contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 25 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       data={products}
       numColumns={cols}
       keyExtractor={(p) => p.id}
-      columnWrapperStyle={{ gap: 12 }}
+      columnWrapperStyle={{ gap: 14 }}
       ListHeaderComponent={top}
       refreshing={loading && !!products.length && page === 1}
       onRefresh={() => {
@@ -325,32 +450,86 @@ export function Browse({
       }}
       renderItem={({ item: p }) => {
         const liked = saved.includes(p.id);
-        const price = chosen(p)?.price ?? p.basePrice;
+        const variant = chosen(p);
+        const price = variant?.price ?? p.basePrice;
+        const compare = previousPrice(p, price);
+        const unavailable =
+          variant?.inStock === false &&
+          p.variants.every((v) => v.inStock === false);
         return (
           <View
-            style={[s.card, { width: (width - 32 - 12 * (cols - 1)) / cols }]}
+            style={[s.card, { width: (width - 36 - 14 * (cols - 1)) / cols }]}
           >
             <Pressable
               onPress={() => open(p)}
               accessibilityRole="button"
-              accessibilityLabel={p.title}
+              accessibilityLabel={[
+                p.title,
+                amount(price),
+                unavailable ? "Sold out" : "",
+              ].join(" ")}
+              style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
             >
-              <Photo item={p} />
-              <View style={{ padding: 11, gap: 6 }}>
-                <Text style={s.mini} numberOfLines={1}>
-                  {p.categories[0]?.name ?? p.productType}
-                </Text>
+              <View>
+                <Photo item={p} />
+                {unavailable && (
+                  <View
+                    style={{
+                      position: "absolute",
+                      left: 9,
+                      bottom: 9,
+                      backgroundColor: "#10192DE6",
+                      paddingVertical: 5,
+                      paddingHorizontal: 9,
+                      borderRadius: 16,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        color: "white",
+                        fontWeight: "600",
+                      }}
+                    >
+                      Sold out
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <View style={{ paddingHorizontal: 3, paddingTop: 10, gap: 5 }}>
                 <Text
-                  style={[s.strong, { minHeight: 40, lineHeight: 20 }]}
+                  style={[s.strong, { fontSize: 15, lineHeight: 19 }]}
                   numberOfLines={2}
                 >
                   {p.title}
                 </Text>
-                <Text style={[s.strong, { color: blue }]}>{amount(price)}</Text>
+                <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                  <Text
+                    style={{
+                      color: ink,
+                      fontWeight: "700",
+                      fontSize: 16,
+                      letterSpacing: -0.5,
+                    }}
+                  >
+                    {amount(price)}
+                  </Text>
+                  {compare && (
+                    <Text
+                      style={[
+                        s.mini,
+                        { textDecorationLine: "line-through", color: muted },
+                      ]}
+                    >
+                      {amount(compare)}
+                    </Text>
+                  )}
+                </View>
               </View>
             </Pressable>
-            <View style={{ position: "absolute", right: 7, top: 7 }}>
+            <View style={{ position: "absolute", right: 9, top: 9 }}>
               <Circle
+                small
                 icon={liked ? "heart" : "heart-outline"}
                 label={liked ? "Remove from wishlist" : "Save item"}
                 red={liked}
@@ -401,6 +580,9 @@ export function Details({
   add,
   showWeb,
   busy,
+  basket,
+  cartCount,
+  back,
 }: {
   item: Product;
   save: () => void;
@@ -408,11 +590,16 @@ export function Details({
   add: (id: string, n: number) => void;
   showWeb: (p: string) => void;
   busy: boolean;
+  basket: () => void;
+  cartCount: number;
+  back: () => void;
 }) {
   const [product, set] = useState(item);
   const [vid, select] = useState(chosen(item)?.id);
   const [count, change] = useState(1);
-  const [photo, index] = useState(0);
+  const [index, setIndex] = useState(0);
+  const { width, height, fontScale } = useWindowDimensions();
+  const edge = Math.min(width - 28, Math.round(height * 0.55), 515);
   const path = "/store/" + encodeURIComponent(item.slug);
   useEffect(() => {
     const ac = new AbortController();
@@ -421,127 +608,297 @@ export function Details({
       ac.signal,
     )
       .then((p) => {
-        if (p.id === item.id) set(p);
+        if (!ac.signal.aborted && p.id === item.id) set(p);
       })
       .catch(() => {});
     return () => ac.abort();
-  }, [item.slug]);
+  }, [item.id, item.slug]);
   const v = product.variants.find((x) => x.id === vid) ?? chosen(product);
   const price = v?.price ?? product.basePrice;
+  const compare = previousPrice(product, price);
+  const physical = v && ["book", "physical"].includes(product.productType);
+  const images = [...product.media].sort(
+    (a, b) => Number(!!b.isPrimary) - Number(!!a.isPrimary),
+  );
+  const category = product.categories[0]?.name;
+  const description = product.description
+    ?.replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const share = () =>
+    Share.share({
+      title: product.title,
+      message: product.title + "\n" + SITE + path,
+    }).catch(() => Alert.alert("Sharing unavailable", "Please try again."));
+  const stacked = width < 358 || fontScale > 1.3;
   return (
-    <ScrollView contentContainerStyle={s.pad}>
-      <View style={{ width: "100%", maxWidth: 460, alignSelf: "center" }}>
-        <Photo
-          item={
-            product.media[photo]
-              ? { ...product, media: [product.media[photo]] }
-              : product
-          }
-        />
-        <View style={{ position: "absolute", right: 12, top: 12 }}>
-          <Circle
-            icon={saved ? "heart" : "heart-outline"}
-            label="Wishlist"
-            red={saved}
-            onPress={save}
-          />
+    <View style={{ flex: 1 }}>
+      <View style={[s.top, { paddingTop: 2 }]}>
+        <Circle label="Back" icon="chevron-back" onPress={back} />
+        <Text
+          style={[
+            s.strong,
+            { flex: 1, textAlign: "center", paddingLeft: width > 370 ? 48 : 0 },
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          Product details
+        </Text>
+        <View style={s.row}>
+          <Circle label="Share product" icon="share-outline" onPress={share} />
+          <View>
+            <Circle
+              label={"Basket, " + cartCount + " items"}
+              icon="bag-handle-outline"
+              onPress={basket}
+            />
+            {cartCount > 0 && (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  right: -4,
+                  top: -1,
+                  minWidth: 18,
+                  paddingHorizontal: 5,
+                  borderRadius: 11,
+                  backgroundColor: blue,
+                }}
+              >
+                <Text
+                  style={{
+                    textAlign: "center",
+                    fontSize: 11,
+                    lineHeight: 18,
+                    fontWeight: "700",
+                    color: "white",
+                  }}
+                >
+                  {cartCount}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
       </View>
-      {product.media.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {product.media.map((image, i) => (
-            <Pressable
-              key={i}
-              onPress={() => index(i)}
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 14,
+          paddingBottom: 30,
+          gap: 18,
+        }}
+      >
+        <View
+          style={{
+            width: edge,
+            alignSelf: "center",
+            borderRadius: 28,
+            overflow: "hidden",
+          }}
+        >
+          {images.length > 1 ? (
+            <ScrollView
+              key={edge + "-" + images.length}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={(e) =>
+                setIndex(Math.round(e.nativeEvent.contentOffset.x / edge))
+              }
+            >
+              {images.map((im, i) => (
+                <View key={im.url + i} style={{ width: edge }}>
+                  <Photo detail item={{ ...product, media: [im] }} />
+                </View>
+              ))}
+            </ScrollView>
+          ) : (
+            <Photo detail item={product} />
+          )}
+          <View style={{ position: "absolute", top: 14, right: 14 }}>
+            <Circle
+              icon={saved ? "heart" : "heart-outline"}
+              label="Wishlist"
+              red={saved}
+              onPress={save}
+            />
+          </View>
+          {images.length > 1 && (
+            <View
+              pointerEvents="none"
               style={{
-                width: 65,
-                marginRight: 8,
+                position: "absolute",
+                bottom: 13,
+                alignSelf: "center",
+                paddingHorizontal: 13,
+                paddingVertical: 6,
                 borderRadius: 20,
-                borderWidth: 2,
-                borderColor: photo === i ? blue : "transparent",
+                backgroundColor: "#101726AD",
               }}
             >
-              <Photo item={{ ...product, media: [image] }} />
-            </Pressable>
-          ))}
-        </ScrollView>
-      )}
-      <Text style={s.tag}>
-        {product.categories[0]?.name ?? product.productType}
-      </Text>
-      <Text style={s.head}>{product.title}</Text>
-      <View style={s.row}>
-        <Text style={[s.head, { color: blue }]}>{amount(price)}</Text>
-        {product.compareAtPrice &&
-          product.compareAtPrice.amountMinor > price.amountMinor && (
-            <Text style={[s.body, { textDecorationLine: "line-through" }]}>
-              {amount(product.compareAtPrice)}
-            </Text>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: "white" }}>
+                {Math.min(index + 1, images.length)} / {images.length}
+              </Text>
+            </View>
           )}
-      </View>
-      {product.variants.length > 1 && (
-        <View style={[s.row, { flexWrap: "wrap" }]}>
-          {product.variants.map((x) => (
-            <Pressable
-              key={x.id}
-              onPress={() => select(x.id)}
+        </View>
+        <View style={{ gap: 12, paddingHorizontal: 6 }}>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text style={[s.tag, { flex: 1 }]} numberOfLines={1}>
+              {category ??
+                (physical ? "Store collection" : product.productType)}
+            </Text>
+            {physical && v.inStock !== undefined && (
+              <View style={[s.row, { gap: 5 }]}>
+                <View
+                  style={{
+                    height: 7,
+                    width: 7,
+                    borderRadius: 5,
+                    backgroundColor: v.inStock ? "#118456" : "#B0384A",
+                  }}
+                />
+                <Text
+                  style={[s.mini, { color: v.inStock ? "#086B47" : "#A5283C" }]}
+                >
+                  {v.inStock ? "In stock" : "Sold out"}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text
+            accessibilityRole="header"
+            style={[s.title, { fontSize: 26, letterSpacing: -0.85 }]}
+          >
+            {product.title}
+          </Text>
+          <View style={[s.row, { flexWrap: "wrap" }]}>
+            <Text style={[s.head, { fontSize: 23 }]}>{amount(price)}</Text>
+            {compare && (
+              <Text style={[s.body, { textDecorationLine: "line-through" }]}>
+                {amount(compare)}
+              </Text>
+            )}
+          </View>
+          {product.variants.length > 1 && (
+            <View style={[s.row, { flexWrap: "wrap" }]}>
+              {product.variants.map((x) => (
+                <Pressable
+                  key={x.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: x.id === v?.id }}
+                  onPress={() => select(x.id)}
+                  style={[
+                    s.chip,
+                    x.id === v?.id && {
+                      backgroundColor: "#E6EEFF",
+                      borderColor: blue,
+                      borderWidth: 1,
+                    },
+                  ]}
+                >
+                  <Text style={[s.strong, x.id === v?.id && { color: blue }]}>
+                    {x.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            style={[
+              s.row,
+              s.divider,
+              {
+                paddingVertical: 16,
+                borderTopWidth: StyleSheet.hairlineWidth,
+                marginTop: 4,
+              },
+            ]}
+            onPress={() => showWeb(path)}
+          >
+            <Ionicons name="reader-outline" size={21} color={ink} />
+            <Text style={[s.strong, { flex: 1 }]}>Reviews & full details</Text>
+            <Ionicons name="chevron-forward" color={muted} size={17} />
+          </Pressable>
+          {!!description && <Text style={s.body}>{description}</Text>}
+        </View>
+      </ScrollView>
+      <View
+        style={{
+          backgroundColor: "#fff",
+          borderTopColor: "#DFE4EF",
+          borderTopWidth: StyleSheet.hairlineWidth,
+          padding: 14,
+        }}
+      >
+        {physical ? (
+          <View
+            style={{
+              flexDirection: stacked ? "column" : "row",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            <View
               style={[
-                s.chip,
+                s.row,
                 {
-                  borderColor: x.id === v?.id ? blue : "white",
-                  borderWidth: 1,
+                  borderRadius: 30,
+                  backgroundColor: "#F1F4F9",
+                  minHeight: 50,
+                  padding: 4,
+                  gap: 2,
                 },
               ]}
             >
-              <Text style={s.strong}>{x.name}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {v && ["book", "physical"].includes(product.productType) ? (
-        <>
-          <View style={s.row}>
-            <Circle
-              label="Decrease quantity"
-              icon="remove"
-              onPress={() => change(Math.max(count - 1, 1))}
-            />
-            <Text style={s.strong}>{count}</Text>
-            <Circle
-              label="Increase quantity"
-              icon="add"
-              onPress={() => change(Math.min(count + 1, 99))}
-            />
-            <Text style={s.mini}>
-              {v.inStock === false ? "Sold out" : v.inStock ? "In stock" : ""}
-            </Text>
+              <Circle
+                small
+                label="Decrease quantity"
+                icon="remove"
+                disabled={busy || count <= 1}
+                onPress={() => change((n) => Math.max(n - 1, 1))}
+              />
+              <Text
+                style={[
+                  s.strong,
+                  {
+                    minWidth: 32,
+                    textAlign: "center",
+                    fontVariant: ["tabular-nums"],
+                  },
+                ]}
+              >
+                {count}
+              </Text>
+              <Circle
+                small
+                label="Increase quantity"
+                icon="add"
+                disabled={busy || count >= 99}
+                onPress={() => change((n) => Math.min(n + 1, 99))}
+              />
+            </View>
+            <View style={stacked ? { width: "100%" } : { flex: 1 }}>
+              <Action
+                icon="bag-handle-outline"
+                title={
+                  v.inStock === false
+                    ? "Sold out"
+                    : busy
+                      ? "Updating…"
+                      : "Add to basket · " + amount(price, count)
+                }
+                disabled={busy || v.inStock === false}
+                onPress={() => add(v.id, count)}
+              />
+            </View>
           </View>
-          <Action
-            title={
-              v.inStock === false
-                ? "Sold out"
-                : busy
-                  ? "Updating…"
-                  : "Add to basket · " + amount(price, count)
-            }
-            icon="bag-outline"
-            disabled={busy || v.inStock === false}
-            onPress={() => add(v.id, count)}
-          />
-        </>
-      ) : (
-        <Action title="View options" onPress={() => showWeb(path)} />
-      )}
-      {!!product.description && (
-        <Text style={s.body}>
-          {product.description.replace(/<[^>]*>/g, " ").trim()}
-        </Text>
-      )}
-      <Action
-        soft
-        title="Reviews & full details"
-        onPress={() => showWeb(path)}
-      />
-    </ScrollView>
+        ) : (
+          <Action title="View options" onPress={() => showWeb(path)} />
+        )}
+      </View>
+    </View>
   );
 }

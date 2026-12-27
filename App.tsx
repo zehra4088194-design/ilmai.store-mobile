@@ -28,6 +28,7 @@ import {
 } from "./src/store";
 import {
   Action,
+  Wordmark,
   blue,
   Circle,
   type Icon,
@@ -281,40 +282,24 @@ function Store() {
       <StatusBar style="dark" />
       {bridge}
       <View style={{ flex: 1 }}>
-        <View style={s.top}>
-          {item ? (
+        {!item && (
+          <View style={s.top}>
+            <Wordmark home={() => go("Home")} />
             <View style={s.row}>
               <Circle
-                icon="chevron-back"
-                label="Back"
-                onPress={() => view(null)}
+                label="Wishlist"
+                icon={saved.length ? "heart" : "heart-outline"}
+                red={!!saved.length}
+                onPress={() => web(email ? "/account#wishlist" : "/login")}
               />
-              <Text style={s.strong}>Product details</Text>
+              <Circle
+                label="My orders"
+                icon="cube-outline"
+                onPress={() => web("/orders")}
+              />
             </View>
-          ) : (
-            <Pressable style={s.row} onPress={() => go("Home")}>
-              <View style={s.logo}>
-                <Ionicons name="bag-handle-outline" size={21} color="white" />
-              </View>
-              <Text style={s.head}>
-                IlmAI <Text style={{ fontWeight: "400" }}>Store</Text>
-              </Text>
-            </Pressable>
-          )}
-          <View style={s.row}>
-            <Circle
-              label="Wishlist"
-              icon={saved.length ? "heart" : "heart-outline"}
-              red={!!saved.length}
-              onPress={() => web(email ? "/account#wishlist" : "/login")}
-            />
-            <Circle
-              label="My orders"
-              icon="cube-outline"
-              onPress={() => web("/orders")}
-            />
           </View>
-        </View>
+        )}
         {(tab === "Home" || tab === "Shop") && (
           <View style={{ flex: 1, display: item ? "none" : "flex" }}>
             <Browse
@@ -331,6 +316,9 @@ function Store() {
         {item ? (
           <Details
             key={item.id}
+            back={() => view(null)}
+            basket={() => go("Basket")}
+            cartCount={count}
             item={item}
             save={() => save(item)}
             saved={saved.includes(item.id)}
@@ -524,59 +512,68 @@ function Store() {
             </View>
           </ScrollView>
         ) : null}
-        <View style={s.tabs}>
-          {tabs.map(([name, off, on]) => {
-            const active = name === tab;
-            return (
-              <Pressable
-                key={name}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => go(name)}
-                style={s.tab}
-              >
-                <View>
-                  <Ionicons
-                    name={active ? on : off}
-                    size={23}
-                    color={active ? blue : muted}
-                  />
-                  {name === "Basket" && count > 0 && (
-                    <View
-                      style={{
-                        position: "absolute",
-                        right: -13,
-                        top: -5,
-                        borderRadius: 10,
-                        paddingHorizontal: 5,
-                        backgroundColor: blue,
-                      }}
-                    >
-                      <Text
+        {!item && (
+          <View style={s.tabs}>
+            {tabs.map(([name, off, on]) => {
+              const active = name === tab;
+              return (
+                <Pressable
+                  key={name}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => go(name)}
+                  style={({ pressed }) => [
+                    s.tab,
+                    active && { backgroundColor: "#E8F0FF" },
+                    pressed && { opacity: 0.65 },
+                  ]}
+                >
+                  <View>
+                    <Ionicons
+                      name={active ? on : off}
+                      size={23}
+                      color={active ? blue : muted}
+                    />
+                    {name === "Basket" && count > 0 && (
+                      <View
                         style={{
-                          color: "white",
-                          fontSize: 11,
-                          fontWeight: "700",
+                          position: "absolute",
+                          right: -13,
+                          top: -5,
+                          borderRadius: 10,
+                          paddingHorizontal: 5,
+                          backgroundColor: blue,
                         }}
                       >
-                        {count}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <Text
-                  style={{
-                    fontWeight: "600",
-                    fontSize: 11,
-                    color: active ? blue : muted,
-                  }}
-                >
-                  {name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                        <Text
+                          style={{
+                            color: "white",
+                            fontSize: 11,
+                            fontWeight: "700",
+                          }}
+                        >
+                          {count}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text
+                    maxFontSizeMultiplier={1.25}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={{
+                      fontWeight: "600",
+                      fontSize: 11,
+                      color: active ? blue : muted,
+                    }}
+                  >
+                    {name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         {!!page && (
           <StorePage
             key={page}
