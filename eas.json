@@ -1,13 +1,13 @@
 {
-  "cli": { "version": ">= 28.5.0", "appVersionSource": "remote" },
+  "cli": {
+    "version": ">= 28.5.0",
+    "appVersionSource": "remote"
+  },
   "build": {
-    "preview": {
-      "distribution": "internal",
-      "environment": "preview",
-      "autoIncrement": true,
-      "android": { "buildType": "apk" }
-    },
     "production": {
+      "environment": "production",
+      "distribution": "store",
+      "credentialsSource": "remote",
       "autoIncrement": true,
       "android": { "buildType": "app-bundle" }
     }

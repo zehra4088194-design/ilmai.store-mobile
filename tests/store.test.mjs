@@ -119,9 +119,9 @@ test("Build chooses the personal Expo account and completed HTTPS artifact", () 
   assert.throws(() => build.owner({ status: "signed-out" }));
   assert.equal(
     build.artifact([
-      { status: "FINISHED", artifacts: { buildUrl: "https://expo.dev/a.apk" } },
+      { status: "FINISHED", platform: "ANDROID", distribution: "STORE", buildProfile: "production", appIdentifier: "store.ilmai.mobile", artifacts: { buildUrl: "https://expo.dev/a.aab" } },
     ]),
-    "https://expo.dev/a.apk",
+    "https://expo.dev/a.aab",
   );
   assert.throws(() => build.artifact([{ status: "ERRORED" }]));
 });

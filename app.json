@@ -8,13 +8,6 @@
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "backgroundColor": "#FFFFFF",
-    "ios": {
-      "bundleIdentifier": "store.ilmai.mobile",
-      "supportsTablet": true,
-      "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
-    },
     "android": {
       "package": "store.ilmai.mobile",
       "blockedPermissions": [
@@ -37,6 +30,9 @@
           "imageWidth": 124
         }
       ]
+    ],
+    "platforms": [
+      "android"
     ]
   }
 }

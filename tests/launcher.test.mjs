@@ -22,7 +22,7 @@ function scenario(t) {
     view: () => ({
       id,
       status: "FINISHED",
-      artifacts: { buildUrl: "https://example.test/android.apk" },
+      platform: "ANDROID", distribution: "STORE", buildProfile: "production", appIdentifier: "store.ilmai.mobile", artifacts: { buildUrl: "https://example.test/android.aab" },
     }),
     save: async (_, file) => fs.writeFileSync(file, "mock download"),
   };
@@ -30,7 +30,7 @@ function scenario(t) {
 test("Network outage and relaunch resume the original Expo build", async (t) => {
   const args = scenario(t);
   await assert.rejects(
-    launcher.getApk({
+    launcher.getBundle({
       ...args,
       view: () => {
         throw Error("offline");
@@ -39,20 +39,20 @@ test("Network outage and relaunch resume the original Expo build", async (t) => 
     /resume/,
   );
   assert.deepEqual(JSON.parse(fs.readFileSync(args.state)), { id });
-  const file = await launcher.getApk(args);
+  const file = await launcher.getBundle(args);
   assert.ok(fs.existsSync(file));
   assert.equal(
-    await launcher.getApk({
+    await launcher.getBundle({
       ...args,
       view: () => assert.fail("unnecessary cloud call"),
     }),
     file,
   );
 });
-test("Interrupted APK transfer resumes without resubmitting the build", async (t) => {
+test("Interrupted AAB transfer resumes without resubmitting the build", async (t) => {
   const args = scenario(t);
   await assert.rejects(
-    launcher.getApk({
+    launcher.getBundle({
       ...args,
       save: () => {
         throw Error("dropped");
@@ -60,16 +60,16 @@ test("Interrupted APK transfer resumes without resubmitting the build", async (t
     }),
     /dropped/,
   );
-  const path = await launcher.getApk(args);
+  const path = await launcher.getBundle(args);
   fs.writeFileSync(path, "partial");
-  await launcher.getApk(args);
+  await launcher.getBundle(args);
   assert.equal(fs.readFileSync(path, "utf8"), "mock download");
 });
 test("Only terminal failures clear saved state", async (t) => {
   const args = scenario(t);
   let n = 0;
   await assert.rejects(
-    launcher.getApk({
+    launcher.getBundle({
       ...args,
       view: () => ({
         id,

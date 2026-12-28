@@ -6,6 +6,7 @@ const { homedir } = require("node:os");
 const { pipeline } = require("node:stream/promises");
 const { createHash } = require("node:crypto");
 const { setTimeout: sleep } = require("node:timers/promises");
+const { verifyBundle } = require("./verify-aab.cjs");
 const cliVersion = "28.5.0";
 const settings = {
   ...process.env,
@@ -44,42 +45,56 @@ function run(file, args, { capture = false, allowFailure = false } = {}) {
     }
   }
 }
-function owner(data) {
+function owner(data, configuredOwner) {
   if (data?.status !== "signed-in")
     throw Error("Sign in to Expo before building.");
   const accounts = data.accounts.map((x) => x.name);
+  if (configuredOwner) {
+    if (!accounts.includes(configuredOwner)) throw Error("Sign in to the Expo account that owns this app.");
+    return configuredOwner;
+  }
   if (accounts.includes(data.actor.displayName)) return data.actor.displayName;
   if (accounts.length === 1) return accounts[0];
   throw Error(
     "Multiple organisations and no personal account found. Choose your Expo owner in app.json.",
   );
 }
-function artifact(builds) {
+function buildCommand(freeze = false) {
+  return ["build", "--profile", "production", "--platform", "android", "--non-interactive",
+    "--no-wait", "--json", ...(freeze ? ["--freeze-credentials"] : [])];
+}
+function verifySettings() {
+  const app = JSON.parse(fs.readFileSync("app.json", "utf8")).expo;
+  const config = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+  const p = config.build?.production;
+  if (app.android?.package !== "store.ilmai.mobile" || app.slug !== "ilmai-store-mobile" ||
+      app.platforms?.length !== 1 || app.platforms[0] !== "android" ||
+      p?.credentialsSource !== "remote" || p.distribution !== "store" ||
+      p.android?.buildType !== "app-bundle" || p.android?.gradleCommand ||
+      p.autoIncrement !== true || config.cli?.appVersionSource !== "remote")
+    throw Error("Check the production Android signing and version settings.");
+  return app;
+}
+function artifact(builds, project) {
   const b = Array.isArray(builds) ? builds[0] : builds;
   const url = b?.artifacts?.applicationArchiveUrl || b?.artifacts?.buildUrl;
   if (b?.status !== "FINISHED" || !url || new URL(url).protocol !== "https:")
-    throw Error("No completed APK found. Check your Expo dashboard.");
+    throw Error("No completed AAB found. Check your Expo dashboard.");
+  if (b.platform !== "ANDROID" || b.buildProfile !== "production" ||
+      b.distribution !== "STORE" || b.appIdentifier !== "store.ilmai.mobile" ||
+      (project && b.app?.id !== project) || /\.apk$/i.test(new URL(url).pathname))
+    throw Error("Unexpected build type, app or project. A production Android bundle is required.");
   return url;
 }
 async function download(url, file) {
   const res = await fetch(url, { signal: AbortSignal.timeout(900000) });
   if (!res.ok || !res.body || !res.url.startsWith("https:"))
-    throw Error("APK download failed. Use the build link above.");
+    throw Error("AAB download failed. Use the build link above.");
   const tmp = file + "." + process.pid + ".part";
   try {
     await pipeline(res.body, fs.createWriteStream(tmp, { flags: "wx" }));
-    const h = fs.openSync(tmp, "r"),
-      prefix = Buffer.alloc(4);
-    try {
-      fs.readSync(h, prefix, 0, 4, 0);
-    } finally {
-      fs.closeSync(h);
-    }
-    if (
-      prefix.toString("hex") !== "504b0304" ||
-      fs.statSync(tmp).size < 1000000
-    )
-      throw Error("Invalid APK archive.");
+    const fingerprint = await verifyBundle(fs.readFileSync(tmp));
+    console.log("Verified upload certificate SHA-256 " + fingerprint);
     fs.renameSync(tmp, file);
   } catch (e) {
     fs.rmSync(tmp, { force: true });
@@ -88,6 +103,7 @@ async function download(url, file) {
 }
 async function main() {
   process.chdir(join(__dirname, ".."));
+  const app = verifySettings();
   console.log("[2/6] Installing the app and Expo tools...");
   fs.mkdirSync(tools, { recursive: true });
   run(npm, ["ci", "--include=dev", "--no-audit", "--no-fund"]);
@@ -119,11 +135,11 @@ async function main() {
     run(eas, ["login", "--browser"]);
     data = run(eas, ["whoami", "--json"], { capture: true });
   }
-  const account = owner(data);
+  const account = owner(data, app.owner);
   console.log("Linking @" + account + "/ilmai-store-mobile");
   run(eas, ["init", "--non-interactive", "--account", account, "--no-icon"]);
   console.log(
-    "[5/6] Building an internal Android APK with Expo. Keep this window open.",
+    "[5/6] Building a signed production Android App Bundle with Expo. Keep this window open.",
   );
   const revision = process.env.ILMAI_STORE_REVISION;
   if (!/^[a-f0-9]{64}$/.test(revision))
@@ -135,25 +151,16 @@ async function main() {
   if (!project)
     throw Error("Expo project is not linked. Check the login above.");
   const key = createHash("sha256")
-    .update(JSON.stringify([account, project, revision]))
+    .update(JSON.stringify(["production-aab", account, project, revision]))
     .digest("hex");
-  const state = join(dirname(tools), "build-" + key + ".json");
-  const file = await getApk({
-    state,
+  const state = join(dirname(tools), "aab-" + key + ".json");
+  const file = await getBundle({
+    state, project,
     directory: join(homedir(), "Downloads"),
     start: () =>
       run(
         eas,
-        [
-          "build",
-          "--profile",
-          "preview",
-          "--platform",
-          "android",
-          "--non-interactive",
-          "--no-wait",
-          "--json",
-        ],
+        buildCommand(process.env.ILMAI_EXISTING_KEY_ONLY === "1"),
         { capture: true },
       )[0],
     view: (id) => run(eas, ["build:view", id, "--json"], { capture: true }),
@@ -179,8 +186,8 @@ function saveState(file, data) {
   fs.writeFileSync(file + ".new", JSON.stringify(data), "utf8");
   fs.renameSync(file + ".new", file);
 }
-async function getApk({
-  state,
+async function getBundle({
+  state, project,
   directory,
   start,
   view,
@@ -201,9 +208,9 @@ async function getApk({
   }
   const { id } = record;
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw Error("Invalid Expo build ID.");
-  const file = join(directory, "IlmAI-Store-" + id + ".apk");
+  const file = join(directory, "IlmAI-Store-" + id + ".aab");
   if (record.sha256 && fs.existsSync(file) && digest(file) === record.sha256) {
-    console.log("Found the verified APK for this revision.");
+    console.log("Found the verified AAB for this revision.");
     return file;
   }
   console.log("Expo build " + id);
@@ -226,8 +233,8 @@ async function getApk({
       throw Error("Unexpected Expo response. Reopen the launcher.");
     console.log("Build status " + b.status);
     if (b.status === "FINISHED") {
-      const url = artifact(b);
-      console.log("[6/6] Downloading the completed APK...");
+      const url = artifact(b, project);
+      console.log("[6/6] Downloading the completed AAB...");
       fs.mkdirSync(directory, { recursive: true });
       await save(url, file);
       saveState(state, { id, sha256: digest(file) });
@@ -251,4 +258,4 @@ if (require.main === module)
     console.error("Build stopped. " + e.message);
     process.exitCode = 1;
   });
-module.exports = { owner, artifact, getApk };
+module.exports = { owner, artifact, getBundle, verifySettings, buildCommand };

@@ -1,6 +1,6 @@
 {
   "name": "ilmai-store-mobile",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "android": "expo run:android",
-    "ios": "expo run:ios"
+    "export:android": "expo export --platform android"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
+    "jszip": "3.10.1",
     "typescript": "~6.0.3"
   }
 }
