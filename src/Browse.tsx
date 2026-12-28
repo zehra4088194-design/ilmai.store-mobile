@@ -291,6 +291,20 @@ export function Browse({
           "notes",
           "book-outline",
         )}
+        {chip(
+          "Global shop",
+          false,
+          () => showWeb("/international/cj"),
+          "global",
+          "earth-outline",
+        )}
+        {chip(
+          "Custom prints",
+          false,
+          () => showWeb("/international"),
+          "prints",
+          "color-palette-outline",
+        )}
         {categories
           .filter(
             (c) => c.slug !== "notes" && c.name.toLowerCase() !== "study notes",
@@ -316,13 +330,6 @@ export function Browse({
             update({ ...query, categorySlug: undefined, productType: "app" }),
           "apps",
           "apps-outline",
-        )}
-        {chip(
-          "International",
-          false,
-          () => showWeb("/international"),
-          "international",
-          "globe-outline",
         )}
       </ScrollView>
       <View style={[s.row, { justifyContent: "space-between", marginTop: 2 }]}>
@@ -595,6 +602,10 @@ export function Details({
   back: () => void;
 }) {
   const [product, set] = useState(item);
+  const [detailState, status] = useState<"loading" | "ready" | "failed">(
+    "loading",
+  );
+  const [attempt, retry] = useState(0);
   const [vid, select] = useState(chosen(item)?.id);
   const [count, change] = useState(1);
   const [index, setIndex] = useState(0);
@@ -603,20 +614,37 @@ export function Details({
   const path = "/store/" + encodeURIComponent(item.slug);
   useEffect(() => {
     const ac = new AbortController();
+    let cancelled = false;
+    status("loading");
+    const timeout = setTimeout(() => ac.abort(), 18000);
     catalog<Product>(
       "/api/products/" + encodeURIComponent(item.slug),
       ac.signal,
     )
       .then((p) => {
-        if (!ac.signal.aborted && p.id === item.id) set(p);
+        if (cancelled) return;
+        if (ac.signal.aborted || p.id !== item.id || !Array.isArray(p.variants))
+          throw Error("Unavailable");
+        set(p);
+        status("ready");
       })
-      .catch(() => {});
-    return () => ac.abort();
-  }, [item.id, item.slug]);
+      .catch(() => {
+        if (!cancelled) status("failed");
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      ac.abort();
+    };
+  }, [item.id, item.slug, attempt]);
   const v = product.variants.find((x) => x.id === vid) ?? chosen(product);
   const price = v?.price ?? product.basePrice;
   const compare = previousPrice(product, price);
-  const physical = v && ["book", "physical"].includes(product.productType);
+  const physical =
+    v &&
+    ["book", "physical"].includes(product.productType) &&
+    v.price.currency === "PKR";
   const images = [...product.media].sort(
     (a, b) => Number(!!b.isPrimary) - Number(!!a.isPrimary),
   );
@@ -781,6 +809,13 @@ export function Details({
               </Text>
             )}
           </View>
+          {physical && product.deliveryFee && (
+            <Text style={s.body}>
+              {product.deliveryFee.amountMinor > 0
+                ? "Delivery fee · " + amount(product.deliveryFee)
+                : "Delivery calculated at checkout"}
+            </Text>
+          )}
           {product.variants.length > 1 && (
             <View style={[s.row, { flexWrap: "wrap" }]}>
               {product.variants.map((x) => (
@@ -788,11 +823,14 @@ export function Details({
                   key={x.id}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: x.id === v?.id }}
-                  onPress={() => select(x.id)}
+                  onPress={() => {
+                    select(x.id);
+                    change(1);
+                  }}
                   style={[
                     s.chip,
                     x.id === v?.id && {
-                      backgroundColor: "#E6EEFF",
+                      backgroundColor: "#F1EDFF",
                       borderColor: blue,
                       borderWidth: 1,
                     },
@@ -833,7 +871,15 @@ export function Details({
           padding: 14,
         }}
       >
-        {physical ? (
+        {detailState === "failed" ? (
+          <Action
+            title="Recheck price & stock"
+            icon="refresh-outline"
+            onPress={() => retry((n) => n + 1)}
+          />
+        ) : detailState === "loading" ? (
+          <Action title="Checking availability…" disabled onPress={() => {}} />
+        ) : physical ? (
           <View
             style={{
               flexDirection: stacked ? "column" : "row",

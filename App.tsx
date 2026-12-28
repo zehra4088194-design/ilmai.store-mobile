@@ -20,6 +20,7 @@ import {
   type Order,
   type Cart,
   type Line,
+  afterGoogle,
   amount,
   cashEligible,
   RETURN,
@@ -57,6 +58,7 @@ function Store() {
   const [page, web] = useState("");
   const [cart, cartSet] = useState<Cart>();
   const [email, user] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false);
   const [saved, liked] = useState<string[]>([]);
   const [orders, history] = useState<Order[]>([]);
   const [busy, setBusy] = useState(false);
@@ -84,13 +86,14 @@ function Store() {
     warnAccount(false);
     fail("");
     try {
-      const profile = await call<{ email: string | null }>(
+      const profile = await call<{ email: string | null; admin?: boolean }>(
         "/api/mobile",
         "POST",
         { action: "profile" },
       );
       if (id !== generation.current) return;
       user(profile.email);
+      setAdmin(!!profile.email && profile.admin === true);
       if (!profile.email || profile.email !== email) {
         liked([]);
         history([]);
@@ -112,6 +115,7 @@ function Store() {
       }
     } catch (e) {
       if (id === generation.current) {
+        setAdmin(false);
         user(null);
         history([]);
         liked([]);
@@ -164,7 +168,7 @@ function Store() {
           { action: "start" },
         );
         const result = await Browser.openAuthSessionAsync(
-          googleURL(start.url),
+          googleURL(start.url, start.state),
           RETURN,
         );
         if (result.type !== "success") return;
@@ -185,12 +189,9 @@ function Store() {
         const { destination } = await call<{ destination: string }>(
           "/api/auth/post-login-destination",
         );
-        if (
-          destination.startsWith("/choose-account") ||
-          destination === "/seller" ||
-          destination === "/shopkeeper"
-        )
-          web(destination);
+        const nextPage = afterGoogle(destination, page);
+        if (nextPage) web(nextPage);
+        else if (page) go("Account");
       } finally {
         authenticating(false);
       }
@@ -199,6 +200,7 @@ function Store() {
   function logout() {
     task(async () => {
       await call("/api/mobile", "POST", { action: "logout" });
+      setAdmin(false);
       user(null);
       history([]);
       liked([]);
@@ -236,7 +238,7 @@ function Store() {
     });
   }
   function change(l: Line, quantity: number) {
-    if (quantity < 0 || quantity > 99) return;
+    if (busy || refreshing || quantity < 0 || quantity > 99) return;
     task(async () => {
       cartSet(
         await call<Cart>("/api/cart", "PATCH", { cartItemId: l.id, quantity }),
@@ -290,7 +292,7 @@ function Store() {
                 label="Wishlist"
                 icon={saved.length ? "heart" : "heart-outline"}
                 red={!!saved.length}
-                onPress={() => web(email ? "/account#wishlist" : "/login")}
+                onPress={() => web("/account#wishlist")}
               />
               <Circle
                 label="My orders"
@@ -358,12 +360,14 @@ function Store() {
                     <View style={s.row}>
                       <Circle
                         icon={l.quantity === 1 ? "trash-outline" : "remove"}
+                        disabled={busy || refreshing}
                         label="Decrease or remove"
                         onPress={() => change(l, l.quantity - 1)}
                       />
                       <Text style={s.strong}>{l.quantity}</Text>
                       <Circle
                         icon="add"
+                        disabled={busy || refreshing || l.quantity >= 99}
                         label="Increase quantity"
                         onPress={() => change(l, l.quantity + 1)}
                       />
@@ -489,13 +493,49 @@ function Store() {
                 ))}
               </>
             )}
+            {email && admin && (
+              <View style={[s.box, { gap: 2 }]}>
+                <Text style={s.tag}>Store admin</Text>
+                {option("speedometer-outline", "Control centre", "/admin")}
+                {option(
+                  "file-tray-full-outline",
+                  "Pending requests",
+                  "/admin/requests",
+                )}
+                {option(
+                  "pricetags-outline",
+                  "Products & imports",
+                  "/admin/products",
+                )}
+                {option(
+                  "layers-outline",
+                  "Supplier stock",
+                  "/admin/supplier-stock",
+                )}
+                {option(
+                  "globe-outline",
+                  "CJ Dropshipping",
+                  "/admin/products/cj",
+                )}
+                {option("cube-outline", "Orders", "/admin/orders")}
+              </View>
+            )}
             <View style={[s.box, { gap: 2 }]}>
               {option(
                 "school-outline",
                 "Request university notes",
                 "/store/university-note-request",
               )}
-              {option("globe-outline", "International store", "/international")}
+              {option(
+                "earth-outline",
+                "Global shop & tracking",
+                "/international/cj",
+              )}
+              {option(
+                "color-palette-outline",
+                "Custom prints & tracking",
+                "/international",
+              )}
               {option("storefront-outline", "Seller portal", "/seller")}
               {option("qr-code-outline", "Shopkeeper", "/shopkeeper")}
               {option(
@@ -524,7 +564,7 @@ function Store() {
                   onPress={() => go(name)}
                   style={({ pressed }) => [
                     s.tab,
-                    active && { backgroundColor: "#E8F0FF" },
+                    active && { backgroundColor: "#EEE9FF" },
                     pressed && { opacity: 0.65 },
                   ]}
                 >

@@ -11,6 +11,7 @@ import {
 import WebView from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import * as Browser from "expo-web-browser";
+import { Brand, blue } from "./ui";
 import { SITE, storeURL } from "./store";
 
 const presentation = `(function(){
@@ -55,9 +56,9 @@ export function StorePage({
     <View style={styles.cover}>
       <View style={styles.top}>
         <Pressable hitSlop={12} onPress={goBack} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={26} color="#1263db" />
+          <Ionicons name="chevron-back" size={26} color={blue} />
         </Pressable>
-        <Text style={styles.title}>IlmAI Store</Text>
+        <Brand compact />
         <Pressable hitSlop={12} onPress={close}>
           <Text style={styles.link}>Done</Text>
         </Pressable>
@@ -67,6 +68,7 @@ export function StorePage({
           <Text>Unable to load this page.</Text>
           <Pressable
             onPress={() => {
+              setBack(false);
               setFailed(false);
               setLoading(true);
             }}
@@ -78,6 +80,7 @@ export function StorePage({
         <WebView<object>
           ref={web}
           source={{ uri }}
+          originWhitelist={["*"]}
           applicationNameForUserAgent="IlmAIStoreNative/1"
           injectedJavaScript={presentation}
           onShouldStartLoadWithRequest={(r) =>
@@ -88,8 +91,11 @@ export function StorePage({
           onNavigationStateChange={(e) => setBack(e.canGoBack)}
           onOpenWindow={(e) => {
             const url = e.nativeEvent.targetUrl;
-            if (url.startsWith("https://"))
-              void Browser.openBrowserAsync(url).catch(() => {});
+            if (storeURL(url))
+              web.current?.injectJavaScript(
+                "window.location.assign(" + JSON.stringify(url) + "); true;",
+              );
+            else navigate(url);
           }}
           onMessage={({ nativeEvent: e }) => {
             if (storeURL(e.url) && e.data === "ilmai-google") google();
@@ -109,7 +115,7 @@ export function StorePage({
       )}
       {loading && !failed && (
         <ActivityIndicator
-          color="#1263db"
+          color={blue}
           style={{ position: "absolute", top: 66, alignSelf: "center" }}
         />
       )}
@@ -131,7 +137,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: "#d8dfe8",
   },
-  title: { fontWeight: "600", fontSize: 16 },
-  link: { color: "#1263db", fontWeight: "600", fontSize: 16 },
+  link: { color: blue, fontWeight: "600", fontSize: 16 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 20 },
 });

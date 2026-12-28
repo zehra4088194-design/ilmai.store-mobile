@@ -76,7 +76,11 @@ export function amount(m: Money, qty = 1) {
   );
 }
 export const chosen = (item: Product) =>
-  item.variants.find((v) => v.isDefault) ?? item.variants[0];
+  item.variants.find((v) => v.isDefault && v.inStock !== false) ??
+  item.variants.find((v) => v.inStock === true) ??
+  item.variants.find((v) => v.inStock !== false) ??
+  item.variants.find((v) => v.isDefault) ??
+  item.variants[0];
 // WebMessageListener on recent Android versions reports only the origin.
 // WKWebView and the legacy Android bridge send the full document URL.
 export function relaySource(raw: string) {
@@ -121,17 +125,34 @@ export function readCallback(url: string, state: string) {
     throw Error("Sign-in cancelled or expired.");
   return code;
 }
-export function googleURL(url: string) {
+export function googleURL(url: string, state?: string) {
   const u = new URL(url);
   if (
     u.protocol !== "https:" ||
-    !u.hostname.endsWith(".supabase.co") ||
+    u.username ||
+    u.password ||
+    u.port ||
+    u.hash ||
+    !/^[a-z0-9-]+\.supabase\.co$/i.test(u.hostname) ||
+    ["provider", "redirect_to", "code_challenge"].some(
+      (k) => u.searchParams.getAll(k).length !== 1,
+    ) ||
     u.pathname !== "/auth/v1/authorize" ||
     u.searchParams.get("provider") !== "google" ||
     !u.searchParams.get("code_challenge") ||
     !u.searchParams.get("redirect_to")?.startsWith(SITE + "/auth/callback?")
   )
     throw Error("Invalid login address. Check Store configuration.");
+  if (state !== undefined) {
+    const dest = new URL(u.searchParams.get("redirect_to")!);
+    if (
+      !/^[a-f0-9]{64}$/.test(state) ||
+      dest.searchParams.getAll("next").length !== 1 ||
+      dest.searchParams.get("next") !== "/mobile/google/" + state ||
+      dest.hash
+    )
+      throw Error("Unexpected login destination.");
+  }
   return url;
 }
 export function bridgeRequest(path: string, method: string) {
@@ -141,12 +162,21 @@ export function bridgeRequest(path: string, method: string) {
     PATCH: /^\/api\/cart$/,
     DELETE: /^\/api\/wishlist\/[a-f0-9-]{36}$/i,
   };
-  return !!allowed[method]?.test(path) && !/[\r\n]/.test(path);
+  return (
+    Object.hasOwn(allowed, method) &&
+    !!allowed[method]?.test(path) &&
+    !/[\r\n]/.test(path)
+  );
 }
 export async function catalog<T>(
   path: string,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (
+    !/^\/api\/(?:products(?:\/[a-z0-9-]+)?|categories)(?:\?|$)/i.test(path) ||
+    !storeURL(SITE + path)
+  )
+    throw Error("Invalid catalog address.");
   const r = await fetch(SITE + path, {
     signal,
     headers: { Accept: "application/json" },
@@ -154,4 +184,50 @@ export async function catalog<T>(
   if (!r.ok)
     throw Error("Store unavailable (" + r.status + "). Please try again.");
   return await r.json();
+}
+
+// Preserve a shopping page after Google login. Native navigation never
+// consumes an arbitrary URL from a redirect or a WebView message.
+export function resumeShopping(path: string) {
+  if (!storeURL(SITE + path)) return "";
+  const u = new URL(SITE + path);
+  if (
+    ![
+      "/international/cj",
+      "/international",
+      "/checkout",
+      "/cart",
+      "/account",
+      "/store/ilm-ai-notes",
+      "/store/university-note-request",
+      "/orders",
+    ].includes(u.pathname)
+  )
+    return "";
+  const item = u.searchParams.get("item");
+  if (
+    u.pathname === "/international/cj" &&
+    item &&
+    /^[a-f0-9-]{36}$/i.test(item)
+  )
+    return u.pathname + "?item=" + item;
+  return (
+    u.pathname +
+    (u.pathname === "/account" && u.hash === "#wishlist" ? u.hash : "")
+  );
+}
+export function afterGoogle(destination: string, previous: string) {
+  const resume = resumeShopping(previous);
+  if (
+    destination === "/choose-account" ||
+    destination.startsWith("/choose-account?")
+  ) {
+    return (
+      "/choose-account?redirect=" + encodeURIComponent(resume || "/account")
+    );
+  }
+  if (resume) return resume;
+  return destination === "/seller" || destination === "/shopkeeper"
+    ? destination
+    : "";
 }

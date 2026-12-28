@@ -12,52 +12,53 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { type Product, photo } from "./store";
 export type Icon = React.ComponentProps<typeof Ionicons>["name"];
-export const blue = "#175BDB",
+export const blue = "#5A32DD",
   ink = "#111729",
   muted = "#5C677D",
   paper = "#F8F9FC";
 const hairline = StyleSheet.hairlineWidth;
 
+export function Brand({ compact = false }: { compact?: boolean }) {
+  return (
+    <View style={[s.row, { gap: compact ? 5 : 7, flexShrink: 1 }]}>
+      <Image
+        source={require("../assets/mark.png")}
+        contentFit="contain"
+        style={{ width: compact ? 31 : 44, height: compact ? 31 : 44 }}
+      />
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        allowFontScaling={false}
+        style={{
+          fontWeight: "900",
+          fontStyle: "italic",
+          letterSpacing: -1,
+          color: "#10101B",
+          fontSize: compact ? 18 : 23,
+          flexShrink: 1,
+        }}
+      >
+        ilmAI <Text style={{ color: "#6034ed" }}>Store</Text>
+      </Text>
+    </View>
+  );
+}
+
 export function Wordmark({ home }: { home: () => void }) {
   return (
     <Pressable
-      accessibilityLabel="IlmAI Store home"
+      accessibilityLabel="ilmAI Store home"
       accessibilityRole="button"
       onPress={home}
-      style={s.row}
+      style={{
+        flexShrink: 1,
+        minHeight: 44,
+        justifyContent: "center",
+        marginRight: 6,
+      }}
     >
-      <LinearGradient
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0.8, y: 1 }}
-        colors={["#508CFF", "#175BEB", "#1338AB"]}
-        style={s.logo}
-      >
-        <Ionicons name="bag-handle" size={23} color="white" />
-        <Text
-          style={{
-            position: "absolute",
-            bottom: 5,
-            fontWeight: "900",
-            fontSize: 12,
-            color: blue,
-          }}
-          allowFontScaling={false}
-        >
-          i
-        </Text>
-      </LinearGradient>
-      <Text
-        style={{
-          fontSize: 23,
-          letterSpacing: -1.2,
-          color: ink,
-          fontWeight: "800",
-        }}
-        maxFontSizeMultiplier={1.2}
-      >
-        IlmAI{" "}
-        <Text style={{ fontWeight: "400", letterSpacing: -0.9 }}>Store</Text>
-      </Text>
+      <Brand />
     </Pressable>
   );
 }
@@ -92,7 +93,7 @@ export function Action({
         style={s.actionInner}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0.65 }}
-        colors={soft ? ["#EDF3FF", "#E8EFFE"] : ["#236DF4", "#124BCB"]}
+        colors={soft ? ["#F4F0FF", "#EEE9FF"] : ["#6842EB", "#4B22CC"]}
       >
         {icon && (
           <Ionicons name={icon} size={19} color={soft ? blue : "white"} />
@@ -185,15 +186,17 @@ export function Photo({
   detail?: boolean;
 }) {
   const uri = photo(item);
+  const [failed, setFailed] = React.useState<string>();
   return (
     <View style={[s.photo, detail && { borderRadius: 28 }]}>
-      {uri ? (
+      {uri && failed !== uri ? (
         <Image
           source={{ uri }}
           style={StyleSheet.absoluteFill}
           transition={180}
           contentFit={detail ? "contain" : "cover"}
           recyclingKey={uri}
+          onError={() => setFailed(uri)}
           accessibilityLabel={item.title}
         />
       ) : (
@@ -217,14 +220,6 @@ export const s = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 18,
     paddingBottom: 3,
-  },
-  logo: {
-    borderRadius: 12,
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    boxShadow: "0px 3px 9px rgba(20,78,216,0.16)",
   },
   title: { fontSize: 30, letterSpacing: -1.1, fontWeight: "800", color: ink },
   head: { fontSize: 22, letterSpacing: -0.8, fontWeight: "700", color: ink },

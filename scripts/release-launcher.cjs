@@ -1,7 +1,5 @@
 // Write a portable one-file launcher. Source and tooling are isolated in AppData.
 const fs = require("node:fs");
-const sha = process.argv[2];
-if (!/^[a-f0-9]{40}$/.test(sha)) throw Error("Expected a full source revision");
 const setup = [
   "$ErrorActionPreference='Stop'",
   "$ProgressPreference='SilentlyContinue'",
@@ -30,15 +28,13 @@ const setup = [
     "Expand-Archive -LiteralPath $archive -DestinationPath $tmp;" +
     "Move-Item -LiteralPath (Join-Path $tmp $name) -Destination $dir}",
   "$env:PATH=$node+';'+$env:PATH",
-  "$revision='" + sha + "'",
+  "$prep=Join-Path $env:ILMAI_SOURCE 'scripts/prepare-build.cjs'",
+  "if (!(Test-Path -LiteralPath $prep)) {throw 'Extract the complete ZIP before starting.'}",
+  "$revision=& $exe $prep $tmp",
+  "if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{64}$') {throw 'Unable to stage app files.'}",
   "$env:ILMAI_STORE_REVISION=$revision",
-  "$source=Join-Path $tmp 'app.zip'",
-  "Invoke-WebRequest -UseBasicParsing -Uri ('https://codeload.github.com/zehra4088194-design/ilmai.store-mobile/zip/'+$revision) -OutFile $source",
-  "Expand-Archive -LiteralPath $source -DestinationPath $tmp",
-  "$app=Join-Path $tmp ('ilmai.store-mobile-'+$revision)",
-  "Rename-Item -LiteralPath $app -NewName 'app'",
   "Set-Location -LiteralPath (Join-Path $tmp 'app')",
-  "& $exe 'scripts/build-android.cjs'",
+  "if ($env:ILMAI_CHECK -eq '1') {& $exe 'scripts/build-android.cjs' '--check'} else {& $exe 'scripts/build-android.cjs'}",
   "$code=$LASTEXITCODE",
   "Set-Location -LiteralPath $dir",
   "if ($code -eq 0) {Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue}",
@@ -48,17 +44,27 @@ const setup = [
 const cmd = [
   "@echo off",
   "setlocal DisableDelayedExpansion",
+  'set "ILMAI_SOURCE=%~dp0"',
+  'if not exist "%~dp0scripts\\prepare-build.cjs" set "ILMAI_SOURCE=%~dp0mobile"',
+  'if not exist "%ILMAI_SOURCE%\\scripts\\prepare-build.cjs" goto missing',
+  'set "ILMAI_CHECK=0"',
+  'if /i "%~1"=="--check" set "ILMAI_CHECK=1"',
   "title IlmAI Store - Android APK",
   "echo [1/6] Preparing IlmAI Store. New builds use your Expo quota. Existing builds resume.",
   "echo Sign in through your browser if asked. Keep this window open.",
   'powershell.exe -NoLogo -NoProfile -Command "' + setup + '"',
   "if errorlevel 1 goto failed",
+  'if "%ILMAI_CHECK%"=="1" exit /b 0',
   "echo Success. Your IlmAI Store APK is in Downloads.",
   "timeout /t 12 >nul",
   "exit /b 0",
+  ":missing",
+  "echo Extract the whole ZIP first. Keep Build-Store.cmd next to mobile.",
+  "pause",
+  "exit /b 1",
   ":failed",
   "echo Setup stopped. Check the error above and your Expo dashboard before retrying.",
-  "pause",
+  'if "%ILMAI_CHECK%"=="0" pause',
   "exit /b 1",
   "",
 ].join("\r\n");

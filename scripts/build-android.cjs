@@ -1,4 +1,4 @@
-// Invoked by Build-Store.cmd from a fresh pinned copy of the application.
+// Invoked by Build-Store.cmd from an isolated local copy of the application.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const { join, dirname } = require("node:path");
@@ -126,9 +126,9 @@ async function main() {
     "[5/6] Building an internal Android APK with Expo. Keep this window open.",
   );
   const revision = process.env.ILMAI_STORE_REVISION;
-  if (!/^[a-f0-9]{40}$/.test(revision))
+  if (!/^[a-f0-9]{64}$/.test(revision))
     throw Error(
-      "Use the official Windows launcher from the mobile repository.",
+      "Extract the entire ZIP and run Build-Store.cmd.",
     );
   const project = JSON.parse(fs.readFileSync("app.json", "utf8")).expo.extra
     ?.eas?.projectId;
