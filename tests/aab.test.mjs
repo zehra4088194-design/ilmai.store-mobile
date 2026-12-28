@@ -61,3 +61,11 @@ test("Check attached and detached CMS signatures and detect changed bundle files
     await assert.rejects(verify.verifyBundle(await bytes(zip)),/Unsigned/);
   }
 });
+test("Launcher starts in a new staging directory before npm installs packages", t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"ilmai-bootstrap-"));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const app=path.join(tmp,"app");
+  execFileSync(process.execPath,["scripts/prepare-build.cjs",tmp]);
+  assert.equal(fs.existsSync(path.join(app,"node_modules")),false);
+  execFileSync(process.execPath,["--no-global-search-paths","-e","require('./scripts/build-android.cjs').verifySettings()"],{cwd:app});
+});

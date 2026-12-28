@@ -6,7 +6,6 @@ const { homedir } = require("node:os");
 const { pipeline } = require("node:stream/promises");
 const { createHash } = require("node:crypto");
 const { setTimeout: sleep } = require("node:timers/promises");
-const { verifyBundle } = require("./verify-aab.cjs");
 const cliVersion = "28.5.0";
 const settings = {
   ...process.env,
@@ -87,6 +86,8 @@ function artifact(builds, project) {
   return url;
 }
 async function download(url, file) {
+  // The bootstrap starts before npm ci installs the verifier dependencies.
+  const { verifyBundle } = require("./verify-aab.cjs");
   const res = await fetch(url, { signal: AbortSignal.timeout(900000) });
   if (!res.ok || !res.body || !res.url.startsWith("https:"))
     throw Error("AAB download failed. Use the build link above.");
