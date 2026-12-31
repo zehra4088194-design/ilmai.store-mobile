@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "IlmAI Store",
+    "name": "ilmAI Store",
     "slug": "ilmai-store-mobile",
     "version": "1.0.0",
     "scheme": "ilmaistore",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "backgroundColor": "#F6F8FB",
+    "backgroundColor": "#FFFFFF",
     "ios": {
       "bundleIdentifier": "store.ilmai.mobile",
       "supportsTablet": true,
@@ -15,6 +15,10 @@
     },
     "android": {
       "package": "store.ilmai.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive.png",
+        "backgroundColor": "#FFFFFF"
+      },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW"
@@ -26,9 +30,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F6F8FB",
-          "image": "./assets/icon.png",
-          "imageWidth": 96
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/mark.png",
+          "imageWidth": 124
         }
       ]
     ]
