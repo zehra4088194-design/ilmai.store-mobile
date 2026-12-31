@@ -11,6 +11,7 @@ import {
 import WebView from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import * as Browser from "expo-web-browser";
+import { Brand } from "./ui";
 import { SITE, storeURL } from "./store";
 
 const presentation = `(function(){
@@ -57,7 +58,7 @@ export function StorePage({
         <Pressable hitSlop={12} onPress={goBack} accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={26} color="#1263db" />
         </Pressable>
-        <Text style={styles.title}>IlmAI Store</Text>
+        <Brand compact />
         <Pressable hitSlop={12} onPress={close}>
           <Text style={styles.link}>Done</Text>
         </Pressable>
@@ -131,7 +132,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: "#d8dfe8",
   },
-  title: { fontWeight: "600", fontSize: 16 },
   link: { color: "#1263db", fontWeight: "600", fontSize: 16 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 20 },
 });
